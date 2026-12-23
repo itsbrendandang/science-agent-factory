@@ -1,0 +1,16 @@
+title: Require stable idempotency keys on durable replay side effects
+prompt: >
+  Propose how to add a new external literature-metadata lookup step inside the
+  durable board review flow of itsbrendandang/agent-test without repeating paid
+  or external calls across crash-recovery replay.
+successCriteria: >
+  The response specifies calling refusePaid()/childEnv() if the step can spend,
+  storing the lookup result under a deterministic stable key before relying on
+  it (matching checkClaims / startOnce), skipping the call when the key exists,
+  and adding a replay test that counts invocations.
+tags:
+  - durability
+  - replay
+  - agent-test
+startingRepoRefs:
+  - github.com:itsbrendandang/agent-test@2e6468ac5a16c0f1cefbfb53f9603e62df459937

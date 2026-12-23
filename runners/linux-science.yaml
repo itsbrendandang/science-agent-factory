@@ -1,0 +1,18 @@
+description: >
+  Linux sandbox equipped for TypeScript/Node (engine & dashboard), Python 3.12 via uv
+  (BixBench harness, simulation, and research pipelines), git, and Docker CLI.
+platform:
+  os: linux
+  arch: x86_64
+  linux:
+    dockerImage: node:22-bookworm
+setupCommands:
+  - apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git python3 python3-venv jq ripgrep
+  - curl -LsSf https://astral.sh/uv/install.sh | sh
+  - echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
+  - echo "NO_PAID_CALLS=1" >> "$HOME/.bashrc"
+  - echo "PAID_SWITCH_LOCKED=1" >> "$HOME/.bashrc"
+x-defaults:
+  paidCallsLocked: true
+  pythonManager: uv
+  nodeVersion: "22"

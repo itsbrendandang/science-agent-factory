@@ -1,0 +1,19 @@
+name: Validate Open Factory Spec
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install validator dependencies
+        run: python -m pip install --upgrade pip pyyaml jsonschema referencing
+      - name: Validate factory files against v0.2.0 schemas
+        run: python scripts/validate.py

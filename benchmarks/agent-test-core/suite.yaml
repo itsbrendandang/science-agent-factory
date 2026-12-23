@@ -1,0 +1,8 @@
+name: agent-test-core
+description: >
+  Reproducible evaluation tasks pinned to an exact commit of itsbrendandang/agent-test
+  to verify that this factory respects paid-call safety and durable replay rules.
+scopeMode: task
+tasks:
+  - paid-switch-regression
+  - durable-replay-check

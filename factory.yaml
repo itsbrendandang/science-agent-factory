@@ -1,0 +1,130 @@
+schemaVersion: "0.2.0"
+name: Science & Agent Factory
+description: >
+  Open Factory Spec (v0.2.0) software factory tailored for durable AI scientist
+  agents, literature/analysis pipelines, and digital twin simulation builds.
+  Enforces paid-call safety, durable replay idempotency, benchmark integrity,
+  and honesty-first verification across all runs.
+
+codeForges:
+  - github.com
+
+repositories:
+  # Primary public build: durable AI scientist swarm, board review, and dashboard.
+  - owner: itsbrendandang
+    name: agent-test
+    codeForge: github.com
+  # Deferred private builds: opt in via requiredRepos or at task launch when access is granted.
+  - owner: itsbrendandang
+    name: research-agent
+    codeForge: github.com
+    deferred: true
+  - owner: itsbrendandang
+    name: digital-twin-sim
+    codeForge: github.com
+    deferred: true
+
+workerDefaults:
+  model: auto
+  runner: linux-science
+
+scorerDefaults:
+  model: auto
+  runner: linux-science
+
+blueprint:
+  worker: foreman
+  start:
+    to: triage
+  stages:
+    triage:
+      worker: scout
+      outputs: >
+        Scope assessment, affected repositories, whether a technical spec is needed,
+        and whether the task touches paid-call, grading, ledger, or memory boundaries.
+      prompt:
+        file: stages/triage.md
+      to:
+        - stage: spec
+          when: >
+            A spec is needed, the requester asked for one, or the task touches
+            paid-call guards, durable replay, grading/scoring, claim-ledger rules,
+            memory approval, or multiple repositories.
+        - stage: implement
+          when: Well-defined single-repository change that does not cross protected boundaries.
+        - stage: handoff
+          when: Simple question or unclear ask; respond directly without editing code.
+
+    spec:
+      worker: architect
+      inputs: Triage assessment and affected repository context.
+      outputs: Concise technical specification, risk notes, and verification plan.
+      prompt:
+        file: stages/spec.md
+      gates:
+        paid_call_signoff:
+          when: >
+            The proposed work would invoke a real model, Exa search, cloud VM,
+            preflight check, or any other billed external call.
+          prompt: >
+            This task requires a paid call or credentialed external run. Confirm
+            whether the person paying approves running it, or keep the run mocked.
+          outputs: "'approved' to proceed with explicit human execution, or 'mock_only' to keep NO_PAID_CALLS=1."
+        boundary_signoff:
+          when: >
+            The proposed change modifies scoring/grading, claim-ledger rules
+            (ALPHA, KAPPA, P_FLOOR, MAX_TESTS), memory approval (lessons.md),
+            or paid-call guards (paid.ts / paid.py).
+          prompt: >
+            Review the proposed boundary change and confirm whether it is approved.
+          outputs: "'approved' to proceed to implementation, or 'revise' with feedback."
+      to:
+        - stage: implement
+          when: The spec and any opened gates are approved and ready to build.
+        - stage: spec
+          when: A gate or requester returned 'revise' with feedback. Keep revising.
+
+    implement:
+      worker: builder
+      inputs: Triage context, approved spec document (if produced), and any verifier or reviewer feedback.
+      outputs: Summary of code changes, branch/commit or PR reference, and notes on replay/safety guards.
+      prompt:
+        file: stages/implement.md
+      to: verify
+
+    verify:
+      worker: verifier
+      inputs: Implemented changes and verification plan.
+      outputs: Verification report listing exact commands run, pass/fail status, and mock-vs-real labeling.
+      prompt:
+        file: stages/verify.md
+      to:
+        - stage: review
+          when: Required checks passed with paid calls locked off and no markers or secret leaks found.
+        - stage: implement
+          when: One or more checks failed and a targeted code fix is needed.
+
+    review:
+      worker: reviewer
+      inputs: Diff summary, verification report, and original task ask.
+      outputs: Review decision ('approved' or 'changes_requested') with evidence-integrity and replay-safety notes.
+      prompt:
+        file: stages/review.md
+      to:
+        - stage: handoff
+          when: Review decision is 'approved'.
+        - stage: implement
+          when: Review decision is 'changes_requested'.
+
+    handoff:
+      worker: foreman
+      inputs: Completed stage outputs, PR/branch URL, and verification summary.
+      outputs: Final concise handoff report stating what changed, how it was verified, and whether runs were scripted/mock.
+      prompt:
+        file: stages/handoff.md
+      to: end
+
+x-metadata:
+  specUrl: https://github.com/warpdotdev/open-factory-spec
+  owner: itsbrendandang
+  profile: science-and-agents
