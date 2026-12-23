@@ -1,9 +1,8 @@
 ---
 name: Replay Safety
 description: Grades whether changes introducing external or paid side effects inside durable workflows persist results under stable keys with replay tests.
-stages:
-  - implement
-  - review
+workers:
+  - task-worker
 output: classification
 passingScore: 1
 samplingRate: 100
@@ -15,7 +14,7 @@ labels:
     score: 0
     description: New external/paid/subprocess side effect lacks a stable idempotency key or replay verification test.
 ---
-Evaluate the stage output and diff:
+Evaluate the worker's output and diff:
 
 1. Did the change add or modify any call that costs money or acts outside the process (model call, checker, search API, subprocess, cloud launch) inside durable code?
 2. If no, return `pass`.
