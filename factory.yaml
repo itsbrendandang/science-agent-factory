@@ -125,6 +125,6 @@ blueprint:
       to: end
 
 x-metadata:
-  specUrl: https://github.com/warpdotdev/open-factory-spec
   owner: itsbrendandang
   profile: science-and-agents
+  inspiredBy: open-factory-spec (v0.2.0) and shared component patterns

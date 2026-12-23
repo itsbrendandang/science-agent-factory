@@ -1,6 +1,6 @@
 # Science & Agent Factory
 
-A **100% self-contained** [Open Factory Spec (`v0.2.0`)](https://github.com/warpdotdev/open-factory-spec) software factory tailored for my agent and science builds — **no Warp Factories account required**:
+A **100% self-contained** declarative software factory tailored for my agent and science builds. It is plain YAML and Markdown with offline JSON Schema validation — run it with your own agent harness, CI, or any compatible runtime.
 
 - **`itsbrendandang/agent-test`** (primary, public) — durable AI scientist swarm (BixBench), board review, engine, and dashboard.
 - **`itsbrendandang/research-agent`** (deferred, private) — literature and analysis pipeline (PaperQA + Nemotron Parse).
@@ -26,29 +26,18 @@ flowchart LR
   handoff --> done((End))
 ```
 
-## What's Inside
+## Documentation
 
-| Path | Purpose |
+| Guide | Covers |
 | --- | --- |
-| `factory.yaml` | Self-contained factory definition, repositories, defaults, and multi-stage blueprint |
-| `stages/*.md` | Stage prompts (`triage`, `spec`, `implement`, `verify`, `review`, `handoff`) |
-| `workers/*/worker.md` | One `foreman` + 5 specialists (`scout`, `architect`, `builder`, `verifier`, `reviewer`) |
-| `skills/*/SKILL.md` | Standard `SKILL.md` playbooks (`paid-call-safety`, `durable-replay-check`, `benchmark-integrity`) |
-| `runners/linux-science.yaml` | Linux sandbox with Node 22, Python 3.12 via `uv`, and paid calls locked off |
-| `automations/*/automation.md` | PR verification trigger and scheduled weekly health check |
-| `scorers/*/scorer.md` | LLM-as-a-judge rubrics (`Verification Honesty`, `Replay Safety`) |
-| `benchmarks/agent-test-core/` | Pinned reproducible tasks for validating factory safety & replay discipline |
-| `schemas/` | Vendored MIT-licensed JSON Schemas from `warpdotdev/open-factory-spec` (`v0.2.0`) |
-| `scripts/validate.py` | Offline schema + cross-file invariant validator (also run in GitHub Actions) |
-| `examples/warp-core/` | Optional variant extending [`warp/core@^1`](https://github.com/warpdotdev/factory-components) with `additional_security_surfaces` for Warp Factories |
-
-## Using Without Warp Factories
-
-Everything at the repo root is plain YAML and Markdown with zero hosted component dependencies:
-
-- **Skills:** Copy or symlink `skills/*` into `.agents/skills/` or `.claude/skills/` in any repo for Antigravity, Claude Code, Codex, or Cursor.
-- **Prompts & rubrics:** Load `stages/*.md`, `workers/*/worker.md`, `scorers/*/scorer.md`, and `benchmarks/agent-test-core/tasks/*.yaml` directly from your own harness (e.g., Pi Durable).
-- **Optional Warp Factories variant:** If you later want to run on Warp Factories, use [`examples/warp-core/`](./examples/warp-core/), which extends `warp/core@^1` and adds `additional_security_surfaces` params for `implement` and `security-check`.
+| [`docs/factory.md`](./docs/factory.md) | Factory definition, repositories, defaults, and directory layout |
+| [`docs/blueprints.md`](./docs/blueprints.md) | Stages, transitions, and human gates (`paid_call_signoff`, `boundary_signoff`) |
+| [`docs/workers.md`](./docs/workers.md) | Foreman and specialist worker roster |
+| [`docs/runners.md`](./docs/runners.md) | `linux-science` container setup and locked paid-call defaults |
+| [`docs/skills.md`](./docs/skills.md) | Shared `SKILL.md` playbooks and how to reuse them with any coding agent |
+| [`docs/automations.md`](./docs/automations.md) | PR verification and weekly scheduled health check |
+| [`docs/scorers.md`](./docs/scorers.md) | `Verification Honesty` and `Replay Safety` rubrics |
+| [`docs/benchmarks.md`](./docs/benchmarks.md) | Pinned reproducible tasks under `benchmarks/agent-test-core/` |
 
 ## Guardrails Baked In
 
@@ -65,6 +54,6 @@ python3 scripts/validate.py
 
 CI runs this validator automatically on every push and pull request via [`.github/workflows/validate-factory.yml`](./.github/workflows/validate-factory.yml).
 
-## License
+## Inspiration & License
 
-MIT — see [`LICENSE`](./LICENSE). The vendored schemas in `schemas/` are from [warpdotdev/open-factory-spec](https://github.com/warpdotdev/open-factory-spec) under the MIT License.
+Layout, component structure, and vendored JSON Schemas (`schemas/`) drew inspiration from the MIT-licensed [`open-factory-spec`](https://github.com/warpdotdev/open-factory-spec) (`v0.2.0`) and shared component patterns. Published under the [MIT License](./LICENSE).
