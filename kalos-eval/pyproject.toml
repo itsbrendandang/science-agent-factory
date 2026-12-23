@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kalos-eval"
+version = "0.1.0"
+description = "Lightweight batch task evaluation runner for kalos-engine."
+requires-python = ">=3.11"
+dependencies = [
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+kalos-eval = "kalos_eval.cli:main"

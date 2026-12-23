@@ -38,6 +38,7 @@ flowchart LR
 | [`docs/automations.md`](./docs/automations.md) | PR verification and weekly scheduled health check |
 | [`docs/scorers.md`](./docs/scorers.md) | `Verification Honesty` and `Replay Safety` rubrics |
 | [`docs/benchmarks.md`](./docs/benchmarks.md) | Pinned reproducible tasks under `benchmarks/agent-test-core/` |
+| [`kalos-eval/`](./kalos-eval/README.md) | Standalone batch evaluation runner for `kalos-engine` (lifecycle + honesty checks) |
 
 ## Guardrails Baked In
 

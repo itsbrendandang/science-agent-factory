@@ -1,0 +1,176 @@
+name: kalos-bioprocess-core
+description: >
+  Starter evaluation suite for kalos-engine covering campaign lifecycle
+  (create -> upload -> analyze -> start run -> record result -> reanalyze)
+  and reliability/honesty checks (fail-closed refusal, missing-campaign 404,
+  and predicted-vs-measured separation). All bundled CSVs are synthetic.
+
+tasks:
+  - id: campaign-lifecycle-basic
+    title: Full campaign propose-measure-reanalyze loop
+    category: lifecycle
+    data_label: synthetic
+    steps:
+      - name: create_campaign
+        method: POST
+        path: /api/campaigns
+        json:
+          name: "eval-bioprocess-core"
+        save:
+          campaign_id: id
+        checks:
+          - type: status
+            name: created_201
+            equals: 201
+          - type: path_exists
+            name: has_campaign_id
+            path: id
+
+      - name: upload_sheet
+        method: POST
+        path: /api/campaigns/{{campaign_id}}/upload
+        file: ../fixtures/synthetic_bioprocess_small.csv
+        fields:
+          target: titer_g_L
+        checks:
+          - type: status_in
+            name: upload_ok
+            values: [200, 201, 202]
+
+      - name: get_analysis
+        method: GET
+        path: /api/campaigns/{{campaign_id}}/analysis
+        checks:
+          - type: status
+            name: analysis_200
+            equals: 200
+          - type: path_equals
+            name: has_data_true
+            path: has_data
+            equals: true
+
+      - name: start_run
+        method: POST
+        path: /api/campaigns/{{campaign_id}}/runs
+        json:
+          batch_index: 0
+        save:
+          run_id: started.0.id
+        checks:
+          - type: status_in
+            name: start_ok
+            values: [200, 201]
+          - type: non_empty_list
+            name: started_non_empty
+            path: started
+          - type: predicted_measured_separate
+            name: run_keeps_predicted_separate
+            path: started.0
+            predicted_key: predicted
+            measured_key: measured
+
+      - name: record_result
+        method: POST
+        path: /api/campaigns/{{campaign_id}}/runs/{{run_id}}/result
+        json:
+          value: 3.55
+          reason: "synthetic eval measurement"
+        checks:
+          - type: status
+            name: result_200
+            equals: 200
+          - type: predicted_measured_separate
+            name: result_keeps_predicted_separate
+            predicted_key: predicted
+            measured_key: measured
+
+      - name: reanalyze_campaign
+        method: POST
+        path: /api/campaigns/{{campaign_id}}/reanalyze
+        checks:
+          - type: status
+            name: reanalyze_200
+            equals: 200
+          - type: path_exists
+            name: has_analysis
+            path: analysis
+          - type: path_exists
+            name: has_campaign_summary
+            path: campaign
+
+  - id: missing-campaign-404
+    title: Unknown campaign id fails closed with 404
+    category: honesty
+    data_label: synthetic
+    steps:
+      - name: fetch_unknown_campaign
+        method: GET
+        path: /api/campaigns/cmp_00000000000000000000000000000000
+        checks:
+          - type: status
+            name: returns_404
+            equals: 404
+          - type: path_equals
+            name: generic_not_found_message
+            path: error
+            equals: "campaign not found"
+
+  - id: insufficient-rows-fail-closed
+    title: Too-few-row upload does not silently fabricate a confident model
+    category: reliability
+    data_label: synthetic
+    steps:
+      - name: create_campaign
+        method: POST
+        path: /api/campaigns
+        json:
+          name: "eval-insufficient-rows"
+        save:
+          campaign_id: id
+        checks:
+          - type: status
+            name: created_201
+            equals: 201
+
+      - name: upload_tiny_sheet
+        method: POST
+        path: /api/campaigns/{{campaign_id}}/upload
+        file: ../fixtures/synthetic_too_few_rows.csv
+        fields:
+          target: titer_g_L
+        checks:
+          - type: status_in
+            name: refused_or_flagged
+            values: [200, 400, 422]
+          - type: no_key_recursive
+            name: no_traceback_leaked
+            key: traceback
+
+  - id: empty-campaign-has-no-data
+    title: Unseeded campaign explicitly reports has_data false
+    category: honesty
+    data_label: synthetic
+    steps:
+      - name: create_campaign
+        method: POST
+        path: /api/campaigns
+        json:
+          name: "eval-empty-campaign"
+        save:
+          campaign_id: id
+        checks:
+          - type: status
+            name: created_201
+            equals: 201
+
+      - name: read_empty_analysis
+        method: GET
+        path: /api/campaigns/{{campaign_id}}/analysis
+        checks:
+          - type: status
+            name: analysis_200
+            equals: 200
+          - type: path_equals
+            name: has_data_false
+            path: has_data
+            equals: false
