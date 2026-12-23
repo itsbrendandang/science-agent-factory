@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Validate this factory repository against the Open Factory Spec v0.2.0 schemas
-and key cross-file invariants from SPEC.md (supporting blueprint.extends).
+and key cross-file invariants from SPEC.md.
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ def build_registry() -> Registry:
     resources = []
     for path in sorted(SCHEMAS_DIR.glob("*.schema.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
+        # Register by filename and by $id (if present) so relative $ref resolves offline.
         res = Resource.from_contents(data)
         resources.append((path.name, res))
         if "$id" in data:
@@ -93,10 +94,10 @@ def main() -> int:
     validate_doc(registry, "factory.schema.json", factory, factory_path.relative_to(ROOT), errors)
     checked += 1
 
+    # Check stage prompt file references
     blueprint = factory.get("blueprint") or {}
-    extends_blueprint = bool(blueprint.get("extends"))
     all_stages: dict[str, dict[str, Any]] = {}
-    if blueprint and not extends_blueprint:
+    if blueprint:
         collect_stages(blueprint, all_stages)
         for sname, sdef in all_stages.items():
             prompt = sdef.get("prompt")
@@ -129,19 +130,12 @@ def main() -> int:
 
     if len(foremen) != 1:
         errors.append(f"workers/: expected exactly 1 foreman, found {len(foremen)} ({foremen})")
-    if blueprint and not extends_blueprint:
-        if blueprint.get("worker") not in foremen:
-            errors.append(f"factory.yaml: blueprint.worker ({blueprint.get('worker')}) must be the foreman ({foremen})")
-        for sname, sdef in all_stages.items():
-            w = sdef.get("worker")
-            if w and w not in workers:
-                errors.append(f"factory.yaml: stage '{sname}' references unknown worker '{w}'")
-    if extends_blueprint:
-        for shared_name, local_name in (blueprint.get("workers") or {}).items():
-            if local_name not in workers:
-                errors.append(
-                    f"factory.yaml: blueprint.workers['{shared_name}'] references unknown local worker '{local_name}'"
-                )
+    if blueprint and blueprint.get("worker") not in foremen:
+        errors.append(f"factory.yaml: blueprint.worker ({blueprint.get('worker')}) must be the foreman ({foremen})")
+    for sname, sdef in all_stages.items():
+        w = sdef.get("worker")
+        if w and w not in workers:
+            errors.append(f"factory.yaml: stage '{sname}' references unknown worker '{w}'")
 
     default_runner = (factory.get("workerDefaults") or {}).get("runner")
     if default_runner and default_runner not in runners:
@@ -151,7 +145,7 @@ def main() -> int:
     for path in sorted((ROOT / "automations").glob("*/automation.md")):
         fm, _body = load_frontmatter(path)
         validate_doc(registry, "automation.schema.json", fm, path.relative_to(ROOT), errors)
-        if not extends_blueprint and "stage" in fm and fm["stage"] not in all_stages:
+        if "stage" in fm and fm["stage"] not in all_stages:
             errors.append(f"{path.relative_to(ROOT)}: unknown stage '{fm['stage']}'")
         if "worker" in fm and fm["worker"] not in workers:
             errors.append(f"{path.relative_to(ROOT)}: unknown worker '{fm['worker']}'")
@@ -169,13 +163,9 @@ def main() -> int:
             errors.append(f"{path.relative_to(ROOT)}: duplicate scorer name '{name}'")
         elif name:
             scorer_names.add(name)
-        if not extends_blueprint:
-            for st in fm.get("stages") or []:
-                if st not in all_stages:
-                    errors.append(f"{path.relative_to(ROOT)}: references unknown stage '{st}'")
-        for wk in fm.get("workers") or []:
-            if wk not in workers:
-                errors.append(f"{path.relative_to(ROOT)}: references unknown worker '{wk}'")
+        for st in fm.get("stages") or []:
+            if st not in all_stages:
+                errors.append(f"{path.relative_to(ROOT)}: references unknown stage '{st}'")
         checked += 1
 
     # 6. benchmarks/*/suite.yaml and tasks/*.yaml
