@@ -1,4 +1,4 @@
-"""Task suite loader and runner (supports live HTTP mode and dry-run mode)."""
+"""Task suite loader and runner (supports live HTTP, in-process ASGI, and dry-run modes)."""
 from __future__ import annotations
 
 import os
@@ -11,7 +11,7 @@ from typing import Any
 import yaml
 
 from .checks import CheckResult, evaluate_check, lookup_path
-from .client import KalosClient
+from .client import AsgiKalosClient, KalosClient
 
 _VAR_RE = re.compile(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}")
 
@@ -125,125 +125,137 @@ def run_suite(
     t0 = time.monotonic()
     started_at = time.time()
 
+    client: KalosClient | AsgiKalosClient | None
+    resolved_engine_url: str | None
     if mode == "http":
         if not engine_url:
             raise ValueError("http mode requires --engine URL")
         resolved_token = token if token is not None else os.environ.get("KALOS_TOKEN")
-        client: KalosClient | None = KalosClient(engine_url, token=resolved_token)
+        client = KalosClient(engine_url, token=resolved_token)
+        resolved_engine_url = engine_url
+    elif mode == "asgi":
+        resolved_token = token if token is not None else os.environ.get("KALOS_TOKEN")
+        client = AsgiKalosClient(token=resolved_token)
+        resolved_engine_url = "asgi://in-process"
     elif mode == "dry-run":
         client = None
+        resolved_engine_url = None
     else:
-        raise ValueError(f"unsupported mode: {mode!r} (expected 'http' or 'dry-run')")
+        raise ValueError(f"unsupported mode: {mode!r} (expected 'http', 'asgi', or 'dry-run')")
 
     task_results: list[TaskResult] = []
-    for task in suite["tasks"]:
-        task_t0 = time.monotonic()
-        ctx: dict[str, Any] = {}
-        step_results: list[StepResult] = []
-        task_passed = True
+    try:
+        for task in suite["tasks"]:
+            task_t0 = time.monotonic()
+            ctx: dict[str, Any] = {}
+            step_results: list[StepResult] = []
+            task_passed = True
 
-        for idx, step in enumerate(task.get("steps", [])):
-            sname = step.get("name", f"step_{idx + 1}")
-            method = str(step["method"]).upper()
-            raw_path = str(step["path"])
-            step_t0 = time.monotonic()
+            for idx, step in enumerate(task.get("steps", [])):
+                sname = step.get("name", f"step_{idx + 1}")
+                method = str(step["method"]).upper()
+                raw_path = str(step["path"])
+                step_t0 = time.monotonic()
 
-            if client is None:
-                # Dry-run checks fixture existence and template syntax only; never claims live pass.
-                checks: list[CheckResult] = []
-                err: str | None = None
-                if "file" in step:
-                    fpath = (base_dir / step["file"]).resolve()
-                    ok = fpath.exists()
-                    checks.append(CheckResult("fixture_exists", ok, f"{step['file']} {'ok' if ok else 'missing'}"))
-                    if not ok:
-                        err = f"missing fixture {step['file']}"
-                else:
-                    checks.append(CheckResult("step_schema", True, f"{method} {raw_path} (dry-run only)"))
-                spassed = all(c.passed for c in checks)
-                step_results.append(
-                    StepResult(
-                        name=sname,
-                        method=method,
-                        path=raw_path,
-                        status=None,
-                        latency_ms=(time.monotonic() - step_t0) * 1000,
-                        passed=spassed,
-                        checks=checks,
-                        error=err,
+                if client is None:
+                    # Dry-run checks fixture existence and template syntax only; never claims live pass.
+                    checks: list[CheckResult] = []
+                    err: str | None = None
+                    if "file" in step:
+                        fpath = (base_dir / step["file"]).resolve()
+                        ok = fpath.exists()
+                        checks.append(CheckResult("fixture_exists", ok, f"{step['file']} {'ok' if ok else 'missing'}"))
+                        if not ok:
+                            err = f"missing fixture {step['file']}"
+                    else:
+                        checks.append(CheckResult("step_schema", True, f"{method} {raw_path} (dry-run only)"))
+                    spassed = all(c.passed for c in checks)
+                    step_results.append(
+                        StepResult(
+                            name=sname,
+                            method=method,
+                            path=raw_path,
+                            status=None,
+                            latency_ms=(time.monotonic() - step_t0) * 1000,
+                            passed=spassed,
+                            checks=checks,
+                            error=err,
+                        )
                     )
-                )
-                if not spassed:
-                    task_passed = False
-                continue
+                    if not spassed:
+                        task_passed = False
+                    continue
 
-            try:
-                path = _render(raw_path, ctx)
-                if "file" in step:
-                    fpath = (base_dir / step["file"]).resolve()
-                    fields = _render(step.get("fields", {}), ctx)
-                    resp = client.upload_multipart(path, fpath, fields=fields)
-                else:
-                    payload = _render(step.get("json"), ctx) if "json" in step else None
-                    resp = client.request_json(method, path, payload=payload)
+                try:
+                    path = _render(raw_path, ctx)
+                    if "file" in step:
+                        fpath = (base_dir / step["file"]).resolve()
+                        fields = _render(step.get("fields", {}), ctx)
+                        resp = client.upload_multipart(path, fpath, fields=fields)
+                    else:
+                        payload = _render(step.get("json"), ctx) if "json" in step else None
+                        resp = client.request_json(method, path, payload=payload)
 
-                checks = [evaluate_check(chk, resp) for chk in step.get("checks", [])]
-                spassed = all(c.passed for c in checks)
+                    checks = [evaluate_check(chk, resp) for chk in step.get("checks", [])]
+                    spassed = all(c.passed for c in checks)
 
-                for var_name, expr in (step.get("save") or {}).items():
-                    val = lookup_path(resp.body, expr)
-                    if val is not None:
-                        ctx[var_name] = val
+                    for var_name, expr in (step.get("save") or {}).items():
+                        val = lookup_path(resp.body, expr)
+                        if val is not None:
+                            ctx[var_name] = val
 
-                step_results.append(
-                    StepResult(
-                        name=sname,
-                        method=method,
-                        path=path,
-                        status=resp.status,
-                        latency_ms=(time.monotonic() - step_t0) * 1000,
-                        passed=spassed,
-                        checks=checks,
+                    step_results.append(
+                        StepResult(
+                            name=sname,
+                            method=method,
+                            path=path,
+                            status=resp.status,
+                            latency_ms=(time.monotonic() - step_t0) * 1000,
+                            passed=spassed,
+                            checks=checks,
+                        )
                     )
-                )
-                if not spassed:
+                    if not spassed:
+                        task_passed = False
+                        if step.get("stop_on_fail", True):
+                            break
+                except Exception as exc:
                     task_passed = False
+                    step_results.append(
+                        StepResult(
+                            name=sname,
+                            method=method,
+                            path=raw_path,
+                            status=None,
+                            latency_ms=(time.monotonic() - step_t0) * 1000,
+                            passed=False,
+                            error=str(exc),
+                        )
+                    )
                     if step.get("stop_on_fail", True):
                         break
-            except Exception as exc:
-                task_passed = False
-                step_results.append(
-                    StepResult(
-                        name=sname,
-                        method=method,
-                        path=raw_path,
-                        status=None,
-                        latency_ms=(time.monotonic() - step_t0) * 1000,
-                        passed=False,
-                        error=str(exc),
-                    )
-                )
-                if step.get("stop_on_fail", True):
-                    break
 
-        task_results.append(
-            TaskResult(
-                id=task["id"],
-                title=task.get("title", task["id"]),
-                category=task.get("category", "general"),
-                passed=task_passed,
-                latency_ms=(time.monotonic() - task_t0) * 1000,
-                steps=step_results,
-                data_label=task.get("data_label", "synthetic"),
+            task_results.append(
+                TaskResult(
+                    id=task["id"],
+                    title=task.get("title", task["id"]),
+                    category=task.get("category", "general"),
+                    passed=task_passed,
+                    latency_ms=(time.monotonic() - task_t0) * 1000,
+                    steps=step_results,
+                    data_label=task.get("data_label", "synthetic"),
+                )
             )
-        )
+    finally:
+        if isinstance(client, AsgiKalosClient):
+            client.close()
 
     passed_count = sum(1 for t in task_results if t.passed)
     return SuiteResult(
         suite_name=suite["name"],
         description=suite.get("description", ""),
         run_mode=mode,
-        engine_url=engine_url if mode == "http" else None,
+        engine_url=resolved_engine_url,
         started_at=started_at,
         duration_ms=(time.monotonic() - t0) * 1000,
         total_tasks=len(task_results),

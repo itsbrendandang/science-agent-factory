@@ -85,6 +85,11 @@ def evaluate_check(check: dict[str, Any], resp: HttpResponse) -> CheckResult:
         found = _has_key_recursive(resp.body, key)
         return CheckResult(name, not found, f"key '{key}' {'absent' if not found else 'unexpectedly present'}")
 
+    if kind == "body_contains":
+        needle = str(check["text"])
+        ok = needle in resp.raw_text
+        return CheckResult(name, ok, f"body {'contains' if ok else 'missing'} {needle!r}")
+
     if kind == "predicted_measured_separate":
         # Honesty invariant: predicted and measured fields on run/proposal records
         # must be distinct keys and never share a single collapsed value key.

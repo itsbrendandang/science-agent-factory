@@ -53,7 +53,12 @@ tasks:
         method: POST
         path: /api/campaigns/{{campaign_id}}/runs
         json:
-          batch_index: 0
+          recipes:
+            - recipe:
+                temp_c: 37.0
+                ph: 7.0
+                feed_mL: 11.5
+                medium: "M2"
         save:
           run_id: started.0.id
         checks:
@@ -66,8 +71,8 @@ tasks:
           - type: predicted_measured_separate
             name: run_keeps_predicted_separate
             path: started.0
-            predicted_key: predicted
-            measured_key: measured
+            predicted_key: pred
+            measured_key: result
 
       - name: record_result
         method: POST
@@ -81,8 +86,8 @@ tasks:
             equals: 200
           - type: predicted_measured_separate
             name: result_keeps_predicted_separate
-            predicted_key: predicted
-            measured_key: measured
+            predicted_key: pred
+            measured_key: result
 
       - name: reanalyze_campaign
         method: POST

@@ -20,9 +20,9 @@ def main(argv: list[str] | None = None) -> int:
     p_val = sub.add_parser("validate", help="Validate suite YAML and fixture paths.")
     p_val.add_argument("suite", type=Path, help="Path to suite YAML file.")
 
-    p_run = sub.add_parser("run", help="Run a task suite in http or dry-run mode.")
+    p_run = sub.add_parser("run", help="Run a task suite in http, asgi, or dry-run mode.")
     p_run.add_argument("suite", type=Path, help="Path to suite YAML file.")
-    p_run.add_argument("--mode", choices=["http", "dry-run"], default="dry-run")
+    p_run.add_argument("--mode", choices=["http", "asgi", "dry-run"], default="dry-run")
     p_run.add_argument("--engine", default="http://127.0.0.1:8050", help="Base URL of kalos-engine (http mode).")
     p_run.add_argument("--out", type=Path, default=Path("runs/latest"), help="Output directory for scorecards.")
 

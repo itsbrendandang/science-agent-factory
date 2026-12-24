@@ -1,0 +1,123 @@
+name: kalos-platform-enterprise
+description: >
+  Platform and enterprise readiness suite for kalos-engine covering liveness
+  probes (/healthz), Prometheus metrics exposition (/metrics), gate evidence
+  linking with research_run items, and advisory prospective calibration_drift
+  fields on campaign track records.
+
+tasks:
+  - id: healthz-liveness-probe
+    title: Unauthenticated liveness probe returns minimal ok status
+    category: reliability
+    data_label: synthetic
+    steps:
+      - name: get_healthz
+        method: GET
+        path: /healthz
+        checks:
+          - type: status
+            name: healthz_200
+            equals: 200
+          - type: path_equals
+            name: status_ok
+            path: status
+            equals: ok
+
+  - id: prometheus-metrics-exposition
+    title: Metrics endpoint exposes Prometheus text format
+    category: observability
+    data_label: synthetic
+    steps:
+      - name: get_metrics
+        method: GET
+        path: /metrics
+        checks:
+          - type: status
+            name: metrics_200
+            equals: 200
+          - type: body_contains
+            name: has_prometheus_help
+            text: "# HELP kalos_http_requests_total"
+          - type: body_contains
+            name: has_prometheus_type
+            text: "# TYPE kalos_http_requests_total counter"
+
+  - id: gate-research-run-evidence
+    title: Stage gate S1 links research_run evidence in recorded.evidence_linked
+    category: governance
+    data_label: synthetic
+    steps:
+      - name: create_campaign
+        method: POST
+        path: /api/campaigns
+        json:
+          name: "eval-enterprise-gate"
+        save:
+          campaign_id: id
+        checks:
+          - type: status
+            name: created_201
+            equals: 201
+          - type: path_exists
+            name: has_campaign_id
+            path: id
+
+      - name: record_gate_s1
+        method: PUT
+        path: /api/campaigns/{{campaign_id}}/gates/S1
+        json:
+          decision: go
+          note: "Supported by literature pack"
+          evidence:
+            - kind: research_run
+              id: run_2026_01
+              label: "PaperQA run"
+        checks:
+          - type: status
+            name: gate_put_200
+            equals: 200
+          - type: path_equals
+            name: evidence_kind_recorded
+            path: recorded.evidence_linked.0.kind
+            equals: research_run
+          - type: path_equals
+            name: evidence_id_recorded
+            path: recorded.evidence_linked.0.id
+            equals: run_2026_01
+          - type: path_equals
+            name: evidence_label_recorded
+            path: recorded.evidence_linked.0.label
+            equals: "PaperQA run"
+
+  - id: track-record-calibration-drift
+    title: Track record reports advisory insufficient_data calibration drift when empty
+    category: honesty
+    data_label: synthetic
+    steps:
+      - name: create_campaign
+        method: POST
+        path: /api/campaigns
+        json:
+          name: "eval-enterprise-drift"
+        save:
+          campaign_id: id
+        checks:
+          - type: status
+            name: created_201
+            equals: 201
+
+      - name: get_track_record
+        method: GET
+        path: /api/campaigns/{{campaign_id}}/track-record
+        checks:
+          - type: status
+            name: track_record_200
+            equals: 200
+          - type: path_equals
+            name: drift_insufficient_data
+            path: calibration_drift.status
+            equals: insufficient_data
+          - type: path_equals
+            name: drift_advisory_true
+            path: calibration_drift.advisory
+            equals: true
